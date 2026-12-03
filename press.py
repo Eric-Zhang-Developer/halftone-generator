@@ -34,6 +34,7 @@ DEFAULTS = {
     "soft": 0.25,  # dot edge softness, i.e. how far the ink spreads
     "black": 1,  # percentile of the photo that becomes solid ink
     "white": 99,  # percentile that becomes bare paper
+    "key": None,  # brightness the lit part of the photo is brought to, so dark and bright subjects print alike
     "gamma": 1.0,  # above 1 pushes midtones toward ink
     "contrast": 1.0,  # S-curve strength, 0 = none
     "clarity": 0.3,  # local contrast
@@ -55,6 +56,10 @@ def tone(L, r):
     h, w = L.shape
     lo, hi = np.percentile(L, [r["black"], r["white"]])
     L = np.clip((L - lo) / max(hi - lo, 1e-6), 0, 1)
+    if r["key"]:
+        # Brightness-weighted mean: how bright the lit part is, ignoring how much dark backdrop there is.
+        lit = float(np.clip((L * L).sum() / max(L.sum(), 1e-6), 0.05, 0.95))
+        L = L ** np.clip(np.log(r["key"]) / np.log(lit), 0.5, 2.0)
     if r["clarity"]:
         low = resize(resize(L, (max(w // 48, 1), max(h // 48, 1)), Image.BOX), (w, h), Image.BICUBIC)
         L = np.clip(L + r["clarity"] * (L - low), 0, 1)
@@ -152,6 +157,12 @@ def selftest():
     span = rgb(DEFAULTS["ink"]) - rgb(DEFAULTS["paper"])
     cover = ((held - rgb(DEFAULTS["paper"])) / span).mean(-1)
     assert abs(cover[:, :4].mean() - 0.8) < 0.02 and abs(cover[:, -4:].mean() - 0.1) < 0.02, "lift and floor must bound coverage"
+    lit = lambda L: (L * L).sum() / L.sum()
+    plain = DEFAULTS | {"black": 0, "white": 100, "clarity": 0, "contrast": 0}
+    ramp01 = np.tile(np.linspace(0, 1, 320, dtype=np.float32), (8, 1))
+    for photo in (ramp01**4 * 0.5 + (ramp01 > 0.99), ramp01**0.3):  # a low-key and a high-key photo
+        before, after = lit(tone(photo, plain)), lit(tone(photo, plain | {"key": 0.55}))
+        assert abs(after - 0.55) < abs(before - 0.55), f"key must pull exposure toward 0.55: {before:.2f} -> {after:.2f}"
     print("selftest ok")
 
 
