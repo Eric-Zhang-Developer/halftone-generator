@@ -1,0 +1,14 @@
+{
+  "paper": "#fedac1",
+  "ink": "#2f2c66",
+  "shadow": "#020821",
+  "deep": 0.5,
+  "lift": 0.05,
+  "floor": 0.05,
+  "gamma": 0.6,
+  "contrast": 1.4,
+  "clarity": 0.5,
+  "dots": 0.8,
+  "soft": 0.4,
+  "grain": 0.01
+}
