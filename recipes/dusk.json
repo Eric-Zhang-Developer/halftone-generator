@@ -1,6 +1,6 @@
 {
-  "paper": "#f6c9b4",
-  "ink": "#211f63",
-  "contrast": 1.0,
+  "paper": "#fde1cf",
+  "ink": "#2c2b7a",
+  "shadow": "#020821",
   "dots": 0.6
 }

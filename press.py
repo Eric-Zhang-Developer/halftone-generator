@@ -12,6 +12,7 @@
 import argparse
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -22,8 +23,9 @@ HERE = Path(__file__).parent
 # A recipe is a JSON file overriding any of these.
 DEFAULTS = {
     "paper": "#f1e6c8",  # colour where no ink lands
-    "ink": "#1c2a6b",  # colour at full coverage
-    "lines": 256,  # dots across the long side, so the look is the same at any size
+    "ink": "#1c2a6b",  # the ink's own colour
+    "shadow": None,  # optional deeper colour where ink piles up; ink then sits at half coverage
+    "lines": 290,  # dots across the long side, so the look is the same at any size
     "angle": 0,  # screen angle in degrees
     "dots": 0.6,  # 0 = smooth duotone, 1 = pure halftone
     "soft": 0.25,  # dot edge softness, i.e. how far the ink spreads
@@ -87,8 +89,10 @@ def press(img, r, long_side=2048, seed=0):
     if r["mottle"]:
         blotch = resize(rng.random((h // 48 + 2, w // 48 + 2)), (w, h), Image.BICUBIC)
         d = np.clip(d * (1 - r["mottle"] * blotch), 0, 1)
-    a = ((1 - r["dots"]) * d + r["dots"] * screen(d, r["lines"], r["angle"], r["soft"]))[..., None]
-    out = rgb(r["paper"]) * (1 - a) + rgb(r["ink"]) * a
+    a = (1 - r["dots"]) * d + r["dots"] * screen(d, r["lines"], r["angle"], r["soft"])
+    stops = np.array([rgb(r[k]) for k in ("paper", "ink", "shadow") if r[k]])
+    xs = np.linspace(0, 1, len(stops))
+    out = np.stack([np.interp(a, xs, stops[:, c]) for c in range(3)], -1).astype(np.float32)
     if r["grain"]:
         out = out * (1 + r["grain"] * rng.standard_normal((h, w, 1), np.float32))
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
@@ -117,6 +121,13 @@ def sheet(rows, col_names, path, cell=(640, 400), pad=16, bg="#0b0d12"):
             out.paste(thumb, (x, y))
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path, quality=92)
+
+
+def render(job):
+    src, r, size, dest = job
+    with Image.open(src) as img:
+        press(img, r, size).save(dest)
+    return dest
 
 
 def selftest():
@@ -151,19 +162,13 @@ def main():
         p.error("no recipes found; pass one with -r")
     loaded = [(path.stem, load_recipe(path)) for path in recipes]
     args.out.mkdir(parents=True, exist_ok=True)
-    rows = []
-    for src in args.sources:
-        with Image.open(src) as img:
-            img.load()
-        prints = []
-        for name, r in loaded:
-            out = press(img, r, args.size)
-            dest = args.out / f"{src.stem}__{name}.png"
-            out.save(dest)
+    jobs = [(src, r, args.size, args.out / f"{src.stem}__{name}.png") for src in args.sources for name, r in loaded]
+    with ProcessPoolExecutor() as pool:  # one print per core
+        for dest in pool.map(render, jobs):
             print(dest)
-            prints.append(out)
-        rows.append(prints)
     if args.sheet:
+        dests = [Image.open(job[3]) for job in jobs]
+        rows = [dests[i : i + len(loaded)] for i in range(0, len(dests), len(loaded))]
         sheet(rows, [name for name, _ in loaded], args.sheet)
         print(args.sheet)
 

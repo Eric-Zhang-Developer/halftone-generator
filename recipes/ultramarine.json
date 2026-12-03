@@ -1,7 +1,7 @@
 {
-  "paper": "#f2e3a6",
-  "ink": "#1b2fd6",
-  "gamma": 1.6,
+  "paper": "#fae59e",
+  "ink": "#1e3cca",
+  "shadow": "#030966",
   "contrast": 1.4,
   "dots": 0.5,
   "mottle": 0.12
