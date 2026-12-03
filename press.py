@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "pillow"]
 # ///
-"""Halftone press: any photo in, a two-colour print out.
+"""Halftone press: any photo in, a two- or three-colour print out.
 
   uv run press.py sources/*.jpg                    every recipe in recipes/
   uv run press.py photo.jpg -r recipes/dusk.json   one recipe
@@ -24,7 +24,10 @@ HERE = Path(__file__).parent
 DEFAULTS = {
     "paper": "#f1e6c8",  # colour where no ink lands
     "ink": "#1c2a6b",  # the ink's own colour
-    "shadow": None,  # optional deeper colour where ink piles up; ink then sits at half coverage
+    "shadow": None,  # optional deeper colour the ink turns in the darkest tones
+    "deep": 0.75,  # darkness at which the ink starts turning to the shadow colour
+    "lift": 0.0,  # caps ink coverage, so photo black prints as an even dot field instead of solid
+    "floor": 0.0,  # minimum ink coverage, so bright skies keep a faint dot instead of going bare
     "lines": 290,  # dots across the long side, so the look is the same at any size
     "angle": 0,  # screen angle in degrees
     "dots": 0.6,  # 0 = smooth duotone, 1 = pure halftone
@@ -83,16 +86,20 @@ def screen(d, lines, angle, soft):
 def press(img, r, long_side=2048, seed=0):
     img = ImageOps.exif_transpose(img).convert("RGB")
     img.thumbnail((long_side, long_side), Image.LANCZOS)
-    d = 1 - tone(np.asarray(img.convert("L"), np.float32) / 255, r)
+    d = r["floor"] + (1 - tone(np.asarray(img.convert("L"), np.float32) / 255, r)) * (1 - r["lift"] - r["floor"])
     h, w = d.shape
     rng = np.random.default_rng(seed)
     if r["mottle"]:
-        blotch = resize(rng.random((h // 48 + 2, w // 48 + 2)), (w, h), Image.BICUBIC)
+        # two scales of blotch, sized relative to the image so the texture survives a resize
+        cells = lambda n: (w * n // max(h, w) + 2, h * n // max(h, w) + 2)
+        blotch = sum(resize(rng.random(cells(n)[::-1]), (w, h), Image.BICUBIC) for n in (6, 30)) / 2
         d = np.clip(d * (1 - r["mottle"] * blotch), 0, 1)
+    # Tone picks the ink's colour; the screen decides where that ink lands.
+    paper, ink = rgb(r["paper"]), rgb(r["ink"])
+    if r["shadow"]:
+        ink = ink + (rgb(r["shadow"]) - ink) * np.clip((d - r["deep"]) / (1 - r["deep"]), 0, 1)[..., None]
     a = (1 - r["dots"]) * d + r["dots"] * screen(d, r["lines"], r["angle"], r["soft"])
-    stops = np.array([rgb(r[k]) for k in ("paper", "ink", "shadow") if r[k]])
-    xs = np.linspace(0, 1, len(stops))
-    out = np.stack([np.interp(a, xs, stops[:, c]) for c in range(3)], -1).astype(np.float32)
+    out = paper + (ink - paper) * a[..., None]
     if r["grain"]:
         out = out * (1 + r["grain"] * rng.standard_normal((h, w, 1), np.float32))
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
@@ -141,6 +148,10 @@ def selftest():
     out = np.asarray(press(ramp, DEFAULTS | {"grain": 0, "mottle": 0}, 320), np.float32) / 255
     assert np.abs(out[:, -4:] - rgb(DEFAULTS["paper"])).max() < 0.02, "highlights must be paper colour"
     assert np.abs(out[:, :4] - rgb(DEFAULTS["ink"])).max() < 0.02, "shadows must be ink colour"
+    held = np.asarray(press(ramp, DEFAULTS | {"grain": 0, "mottle": 0, "dots": 0, "lift": 0.2, "floor": 0.1}, 320), np.float32) / 255
+    span = rgb(DEFAULTS["ink"]) - rgb(DEFAULTS["paper"])
+    cover = ((held - rgb(DEFAULTS["paper"])) / span).mean(-1)
+    assert abs(cover[:, :4].mean() - 0.8) < 0.02 and abs(cover[:, -4:].mean() - 0.1) < 0.02, "lift and floor must bound coverage"
     print("selftest ok")
 
 

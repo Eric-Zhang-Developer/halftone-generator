@@ -2,7 +2,14 @@
   "paper": "#fae59e",
   "ink": "#1e3cca",
   "shadow": "#030966",
-  "contrast": 1.4,
-  "dots": 0.5,
-  "mottle": 0.12
+  "deep": 0.9,
+  "lift": 0.08,
+  "white": 99.9,
+  "gamma": 2.4,
+  "contrast": 0.3,
+  "clarity": 0.6,
+  "dots": 0.85,
+  "soft": 0.22,
+  "mottle": 0.15,
+  "grain": 0.03
 }

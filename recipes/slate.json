@@ -1,10 +1,14 @@
 {
   "paper": "#fcfdfd",
-  "ink": "#3a4454",
+  "ink": "#525d6d",
   "shadow": "#10161e",
-  "gamma": 0.8,
-  "contrast": 0.6,
-  "dots": 0.85,
-  "grain": 0.02,
+  "deep": 0.55,
+  "floor": 0.09,
+  "gamma": 0.55,
+  "contrast": 0,
+  "clarity": 0,
+  "dots": 1.0,
+  "soft": 0.4,
+  "grain": 0.01,
   "mottle": 0
 }
