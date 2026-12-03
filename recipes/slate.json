@@ -1,0 +1,10 @@
+{
+  "paper": "#f5f7f8",
+  "ink": "#27303f",
+  "gamma": 0.9,
+  "contrast": 0.6,
+  "dots": 0.85,
+  "lines": 230,
+  "grain": 0.02,
+  "mottle": 0
+}
